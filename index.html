@@ -41,20 +41,48 @@
     </div>
 
     <div class="section">
-        <h3>Database Endpoint (POST /api/reservation)</h3>
-        
+        <h3>Rooms Endpoint (/api/rooms)</h3>
+
         <div style="margin-bottom: 12px;">
-            <button onclick="fetchAllReservations()">Load All Reservations</button>
+            <button onclick="fetchAllRooms()">Load All Rooms</button>
+            <button onclick="clearDebug('debugConsoleRooms')" style="margin-left: 8px;">Clear Console</button>
         </div>
 
-		<div style="margin-bottom: 12px;">
+        <div style="margin-bottom: 12px;">
+            <button onclick="addRoom()">Create / Update Price</button>
+            <input type="number" id="roomNumberInput" placeholder="Room Number" style="width: 130px;">
+            <input type="number" step="0.01" id="roomPriceInput" placeholder="Price/Night (PLN)" style="width: 150px;">
+        </div>
+
+        <div style="margin-bottom: 12px;">
+            <button onclick="deleteRoom()">Destroy Room</button>
+            <input type="number" id="delRoomNumberOnly" placeholder="Room Number" style="width: 130px;">
+        </div>
+
+        <h4>Debug Output:</h4>
+        <div id="debugConsoleRooms" class="debug-box">...</div>
+    </div>
+
+    <div class="section">
+        <h3>Reservations Endpoint (/api/reservations)</h3>
+
+        <div style="margin-bottom: 12px;">
+            <button onclick="fetchAllReservations()">Load Reservations</button>
+            <input type="number" id="filterRoom" placeholder="Filter Room #" style="width: 120px; margin-left: 8px;">
+            <input type="text" id="filterName" placeholder="Filter Guest Name" style="width: 150px;">
+            <button onclick="clearDebug('debugConsole')" style="margin-left: 8px;">Clear Console</button>
+        </div>
+
+        <div style="margin-bottom: 12px;">
             <div>
                 <button onclick="addReservation()">Create</button>
                 <input type="number" id="addRoomNumber" placeholder="Room Number" style="width: 120px;">
                 <input type="text" id="addGuestName" placeholder="Guest Name">
             </div>
             <div style="margin-top: 6px; margin-left: 60px;">
+                <label for="addCheckIn">In:</label>
                 <input type="datetime-local" id="addCheckIn">
+                <label for="addCheckOut" style="margin-left: 8px;">Out:</label>
                 <input type="datetime-local" id="addCheckOut">
             </div>
         </div>
@@ -71,42 +99,43 @@
     </div>
 
     <div class="section">
-        <h3>Database Endpoint (POST /api/user)</h3>
+        <h3>Users & Auth Endpoint (/api/users)</h3>
 
         <div style="margin-bottom: 12px;">
             <button onclick="fetchAllAccounts()">Load All Accounts</button>
+            <button onclick="clearDebug('debugConsoleUsers')" style="margin-left: 8px;">Clear Console</button>
         </div>
 
         <div style="margin-bottom: 12px;">
             <button onclick="addAccount()">Create</button>
-            <input type="number" id="addId" placeholder="Id" style="width: 160px;">
+            <input type="number" id="addId" placeholder="Id" style="width: 100px;">
             <input type="text" id="addLogin" placeholder="Account Login">
             <input type="text" id="addPassword" placeholder="Account Password">
-            <label style = "margin-left: 8px;">
-                <input type = "checkbox" id = "addIsAdmin"> Admin
+            <label style="margin-left: 8px;">
+                <input type="checkbox" id="addIsAdmin"> Admin
             </label>
         </div>
 
         <div style="margin-bottom: 12px;">
             <button onclick="deleteAccount()">Destroy</button>
-            <input type="number" id="delId" placeholder="Id" style="width: 160px;">
+            <input type="number" id="delId" placeholder="Id" style="width: 100px;">
         </div>
 
         <div style="margin-bottom: 12px; font-size: 1.1em;">
             Currently logged in: <span id="currentUser" class="logged-user-text">None</span>
-            | Admin: <span id = "currentAdmin" class = "logged-user-text">No</span>
-            | Token: <span id = "currentToken" style = "font-family: monospace;">None</span>
+            | Admin: <span id="currentAdmin" class="logged-user-text">No</span>
+            | Token: <span id="currentToken" style="font-family: monospace;">None</span>
         </div>
 
-        <div style = "margin-bottom: 12px;">
-            <button onclick = "loginAccount()">Login</button>
-            <button onclick = "logoutAccount()">Logout</button>
-            <input type = "text" id = "loginName" placeholder = "Login">
-            <input type = "text" id = "loginPassword" placeholder = "Password">
+        <div style="margin-bottom: 12px;">
+            <button onclick="loginAccount()">Login</button>
+            <button onclick="logoutAccount()">Logout</button>
+            <input type="text" id="loginName" placeholder="Login">
+            <input type="text" id="loginPassword" placeholder="Password">
         </div>
 
         <h4>Debug Output:</h4>
-        <div id = "debugConsoleUsers" class = "debug-box">...</div>
+        <div id="debugConsoleUsers" class="debug-box">...</div>
     </div>
 
     <script src="./script.js"></script>
