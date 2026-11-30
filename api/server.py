@@ -8,7 +8,6 @@ from database import Database
 
 try:
     db = Database.connect("api/database.db")
-
 except sqlite3.OperationalError:
     db = Database.connect("database.db")
 
@@ -17,18 +16,40 @@ CORS(app)
 
 active_tokens: dict[str, dict] = {}
 
+
 def get_token_from_request() -> str | None:
     auth_header = request.headers.get("Authorization", "")
-    if(auth_header.startswith("Bearer ")):
+    if auth_header.startswith("Bearer "):
         return auth_header.removeprefix("Bearer ").strip()
-    data = request.get_json(silent = True) or {}
+    data = request.get_json(silent=True) or {}
     return data.get("token")
+
 
 def get_session_from_request() -> dict | None:
     token = get_token_from_request()
     if not token:
         return None
     return active_tokens.get(token)
+
+
+def require_admin() -> tuple[dict | None, tuple | None]:
+    session = get_session_from_request()
+    if not session:
+        return None, (jsonify({"status": "failure", "message": "Missing or invalid token"}), 401)
+    if not session.get("is_admin"):
+        return None, (jsonify({"status": "failure", "message": "Admin privileges required"}), 403)
+    return session, None
+
+
+def parse_bool(value, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value != 0
+    if isinstance(value, str):
+        return value.strip().lower() in ("true", "1", "yes", "on")
+    return default
+
 
 def parse_iso_datetime(value) -> datetime | None:
     if not isinstance(value, str):
@@ -40,11 +61,9 @@ def parse_iso_datetime(value) -> datetime | None:
 
     try:
         dt = datetime.fromisoformat(cleaned)
-
         if dt.tzinfo is not None:
             dt = dt.replace(tzinfo=None)
         return dt
-
     except ValueError:
         return None
 
@@ -58,6 +77,71 @@ def test_endpoint():
 
     return jsonify({"status": "success", "message": f"Hello, {name}!"}), 200
 
+
+# ---------- POKOJE ----------
+
+@app.route("/api/rooms", methods=["GET"])
+def list_rooms_endpoint():
+    rooms = db.get_rooms()
+    return jsonify({"status": "success", "data": [r.to_dict() for r in rooms]}), 200
+
+
+@app.route("/api/room-create", methods=["POST"])
+def add_room_endpoint():
+    _, auth_error = require_admin()
+    if auth_error:
+        return auth_error
+
+    data = request.get_json(silent=True)
+    if not data or "room_number" not in data or "price_per_night" not in data:
+        return jsonify(
+            {"status": "failure", "message": "Missing room_number or price_per_night"}
+        ), 400
+
+    try:
+        room_number = int(data["room_number"])
+        price_grosze = round(float(data["price_per_night"]) * 100)
+    except (ValueError, TypeError):
+        return jsonify(
+            {"status": "failure", "message": "room_number must be int and price_per_night must be a number"}
+        ), 400
+
+    if price_grosze < 0:
+        return jsonify({"status": "failure", "message": "price_per_night cannot be negative"}), 400
+
+    room = db.add_room(room_number, price_grosze)
+    return jsonify(
+        {
+            "status": "success",
+            "message": f"Saved room {room_number} ({room.price_per_night / 100:.2f} PLN/night)",
+            "data": room.to_dict(),
+        }
+    ), 201
+
+
+@app.route("/api/room-destroy", methods=["POST"])
+def delete_room_endpoint():
+    _, auth_error = require_admin()
+    if auth_error:
+        return auth_error
+
+    data = request.get_json(silent=True)
+    if not data or "room_number" not in data:
+        return jsonify({"status": "failure", "message": "Missing room_number"}), 400
+
+    try:
+        room_number = int(data["room_number"])
+    except (ValueError, TypeError):
+        return jsonify({"status": "failure", "message": "room_number must be an integer"}), 400
+
+    deleted = db.delete_room(room_number)
+    if deleted:
+        return jsonify({"status": "success", "message": f"Deleted room {room_number}"}), 200
+    else:
+        return jsonify({"status": "failure", "message": f"Room {room_number} not found"}), 404
+
+
+# ---------- REZERWACJE ----------
 
 @app.route("/api/reservation-create", methods=["POST"])
 def add_reservation_endpoint():
@@ -100,7 +184,7 @@ def add_reservation_endpoint():
             }
         ), 400
 
-    check_in_str  =  check_in_dt.isoformat(timespec="seconds")
+    check_in_str = check_in_dt.isoformat(timespec="seconds")
     check_out_str = check_out_dt.isoformat(timespec="seconds")
 
     if not db.is_room_available(room_number, check_in_str, check_out_str):
@@ -112,6 +196,10 @@ def add_reservation_endpoint():
         ), 409
 
     reservation = db.add_reservation(room_number, guest_name, check_in_str, check_out_str)
+    room = db.get_room(room_number)
+    if room:
+        reservation.price_per_night = room.price_per_night
+
     return jsonify(
         {
             "status": "success",
@@ -136,7 +224,6 @@ def delete_reservation_endpoint():
 
         deleted = db.delete_reservation(reservation_id=reservation_id)
         target_label = f"Reservation #{reservation_id}"
-
     else:
         try:
             room_number = int(data["room_number"])
@@ -154,9 +241,6 @@ def delete_reservation_endpoint():
 
 @app.route("/api/reservations", methods=["GET"])
 def list_reservations_endpoint():
-    # Supports optional filtering, e.g.
-    # /api/reservations?name=John or /api/reservations?room=101
-
     room_param = request.args.get("room")
     name_param = request.args.get("name", "")
 
@@ -165,6 +249,8 @@ def list_reservations_endpoint():
     results = db.find_reservation(room_number=room_number, guest_name=name_param)
     return jsonify({"status": "success", "data": [r.to_dict() for r in results]}), 200
 
+
+# ---------- KONTA I AUTORYZACJA ----------
 
 @app.route("/api/user-create", methods=["POST"])
 def add_account_endpoint():
@@ -186,18 +272,22 @@ def add_account_endpoint():
     if not acc_password:
         return jsonify({"status": "failure", "message": "password cannot be empty"}), 400
 
-    is_admin = bool(data.get("is_admin", False))
+    is_admin = parse_bool(data.get("is_admin", False))
 
     db.add_account(id, acc_login, acc_password, is_admin=is_admin)
-    return jsonify({"status": "success", "message": f"Added account for {acc_login}, id: {id} (admin = {is_admin})"}), 201
+    return jsonify(
+        {
+            "status": "success",
+            "message": f"Added account for {acc_login}, id: {id} (admin = {is_admin})",
+        }
+    ), 201
+
 
 @app.route("/api/user-destroy", methods=["POST"])
 def delete_account_endpoint():
-    session = get_session_from_request()
-    if not session:
-        return jsonify({"status": "failure", "message": "Missing or invalid token"}), 401
-    if not session.get("is_admin"):
-        return jsonify({"status": "failure", "message": "Admin privileges required"}), 403
+    _, auth_error = require_admin()
+    if auth_error:
+        return auth_error
 
     data = request.get_json(silent=True)
     if not data or "id" not in data:
@@ -211,6 +301,10 @@ def delete_account_endpoint():
     deleted = db.delete_account(id)
 
     if deleted:
+        tokens_to_revoke = [t for t, s in active_tokens.items() if s.get("user_id") == id]
+        for t in tokens_to_revoke:
+            active_tokens.pop(t, None)
+
         return jsonify({"status": "success", "message": f"Account with id {id} has been deleted"}), 200
     else:
         return jsonify({"status": "failure", "message": f"Account with id {id} cannot be found"}), 404
@@ -229,7 +323,7 @@ def authentification_endpoint():
     if not data or "acc_login" not in data or "acc_password" not in data:
         return jsonify({"status": "failure", "message": "Missing login or password"}), 400
 
-    acc_login    = str(data["acc_login"]).strip()
+    acc_login = str(data["acc_login"]).strip()
     acc_password = str(data["acc_password"]).strip()
 
     user = db.authentification(acc_login, acc_password)
