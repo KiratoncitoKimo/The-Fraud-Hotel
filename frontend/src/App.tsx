@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import Layout from './components/Layout'
 import Home from './pages/Home'
 import UserDashboard from './pages/UserDashboard'
@@ -14,14 +14,36 @@ const KONAMI_SEQUENCE = [
   'ArrowLeft',
   'ArrowRight',
   'ArrowLeft',
-  'ArrowRight'
+  'ArrowRight',
 ]
 
+const ADMIN_UNLOCK_KEY = 'fraud_hotel_admin_unlocked'
+
+function hasAdminSession(): boolean {
+  if (sessionStorage.getItem(ADMIN_UNLOCK_KEY) === 'true') {
+    return true
+  }
+  try {
+    const rawUser = localStorage.getItem('user') || sessionStorage.getItem('user')
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser)
+      return Boolean(parsed?.is_admin)
+    }
+  } catch {
+  }
+  return false
+}
+
 function AppRoutes() {
-  const [adminUnlocked, setAdminUnlocked] = useState(false)
-  const adminUnlockedRef = useRef(false)
-  const konamiIndexRef = useRef(0)
+  const [adminUnlocked, setAdminUnlocked] = useState<boolean>(() => hasAdminSession())
+  const adminUnlockedRef = useRef<boolean>(adminUnlocked)
+  const konamiIndexRef = useRef<number>(0)
   const navigate = useNavigate()
+  const location = useLocation()
+
+  useEffect(() => {
+    adminUnlockedRef.current = adminUnlocked
+  }, [adminUnlocked])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -41,19 +63,32 @@ function AppRoutes() {
 
         if (konamiIndexRef.current === KONAMI_SEQUENCE.length) {
           konamiIndexRef.current = 0
+
+          if (adminUnlockedRef.current && location.pathname !== '/admin') {
+            navigate('/admin')
+            return
+          }
+
           const nextState = !adminUnlockedRef.current
           adminUnlockedRef.current = nextState
           setAdminUnlocked(nextState)
+          sessionStorage.setItem(ADMIN_UNLOCK_KEY, String(nextState))
           navigate(nextState ? '/admin' : '/', { replace: true })
         }
       } else {
-        konamiIndexRef.current = event.code === KONAMI_SEQUENCE[0] ? 1 : 0
+        if (konamiIndexRef.current === 2 && event.code === 'ArrowUp') {
+          konamiIndexRef.current = 2
+        } else {
+          konamiIndexRef.current = event.code === KONAMI_SEQUENCE[0] ? 1 : 0
+        }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [navigate])
+  }, [navigate, location.pathname])
+
+  const canAccessAdmin = adminUnlocked || hasAdminSession()
 
   return (
     <Routes>
@@ -62,7 +97,7 @@ function AppRoutes() {
         <Route path="/user" element={<UserDashboard />} />
         <Route
           path="/admin"
-          element={adminUnlocked ? <AdminDashboard /> : <Navigate to="/" replace />}
+          element={canAccessAdmin ? <AdminDashboard /> : <Navigate to="/" replace />}
         />
       </Route>
     </Routes>
