@@ -1,252 +1,318 @@
 const API_BASE_URL = 'http://localhost:5000';
+let authToken = null;
 
-function logDebug(title, data) 
-{
-    const consoleBox = document.getElementById('debugConsole');
+function writeLog(elementId, title, data) {
+    const consoleBox = document.getElementById(elementId);
     const timestamp = new Date().toLocaleTimeString();
     const formatted = typeof data === 'object' ? JSON.stringify(data, null, 2) : data;
     consoleBox.innerText = `[${timestamp}]\n${title}\n${formatted}\n\n` + consoleBox.innerText;
 }
 
-function logDebugUsers(title, data){
-    const consoleBox = document.getElementById('debugConsoleUsers');
-    const timestamp = new Date().toLocaleTimeString();
-    const formatted = typeof data === 'object' ? JSON.stringify(data, null, 2) : data;
-    consoleBox.innerText = `[${timestamp}]\n${title}\n${formatted}\n\n` + consoleBox.innerText;
+function clearDebug(elementId) {
+    document.getElementById(elementId).innerText = '...';
 }
 
-async function sendRequest() 
-{
+function getAuthHeaders() {
+    const headers = { 'Content-Type': 'application/json' };
+    if (authToken) {
+        headers['Authorization'] = `Bearer ${authToken}`;
+    }
+    return headers;
+}
+
+// ---------- TEST ----------
+
+async function sendRequest() {
     const name = document.getElementById('nameInput').value;
     const url = `${API_BASE_URL}/api/test?name=${encodeURIComponent(name)}`;
-    
-    try 
-    {
+
+    try {
         const response = await fetch(url);
         const data = await response.json();
-        
-        document.getElementById('output').innerText = 
+        document.getElementById('output').innerText =
             `Code: ${response.status} | Status: ${data.status} | Message: ${data.message}`;
-
-        logDebug(`GET ${url} [${response.status}]`, data);
-    } 
-    catch (error) 
-    {
+        writeLog('debugConsole', `GET ${url} [${response.status}]`, data);
+    } catch (error) {
         document.getElementById('output').innerText = 'Failed to connect with the API server.';
-        logDebug(`GET ${url} [FAILED]`, error.message);
+        writeLog('debugConsole', `GET ${url} [FAILED]`, error.message);
     }
 }
 
-async function fetchAllReservations() 
-{
-    const url = `${API_BASE_URL}/api/reservations`;
-    
-    try 
-    {
+// ---------- POKOJE ----------
+
+async function fetchAllRooms() {
+    const url = `${API_BASE_URL}/api/rooms`;
+    try {
         const response = await fetch(url);
         const data = await response.json();
-        logDebug(`GET ${url} [${response.status}]`, data);
-    } 
-    catch (error) 
-    {
-        logDebug(`GET ${url} [FAILED]`, error.message);
+        writeLog('debugConsoleRooms', `GET ${url} [${response.status}]`, data);
+    } catch (error) {
+        writeLog('debugConsoleRooms', `GET ${url} [FAILED]`, error.message);
     }
 }
 
-async function addReservation() 
-{
-    const roomNumber = document.getElementById('addRoomNumber').value;
-    const guestName  = document.getElementById('addGuestName').value;
-    
-    const url = `${API_BASE_URL}/api/reservation-create`;
+async function addRoom() {
+    const roomNumber = document.getElementById('roomNumberInput').value;
+    const price = document.getElementById('roomPriceInput').value;
+    const url = `${API_BASE_URL}/api/room-create`;
 
-    if (!roomNumber || !guestName) 
-    {
-        alert('Please provide both room number and guest name');
+    if (!roomNumber || price === '') {
+        alert('Please provide room number and price per night');
         return;
     }
 
-    try 
-    {
-        const response = await fetch
-        (url, {
+    try {
+        const response = await fetch(url, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders(),
             body: JSON.stringify({
                 room_number: parseInt(roomNumber, 10),
-                guest_name: guestName
+                price_per_night: parseFloat(price)
             })
         });
-        
         const data = await response.json();
-        logDebug(`POST ${url} [${response.status}]`, data);
-    } 
-    catch (error) 
-    {
-        logDebug(`POST ${url} [FAILED]`, error.message);
+        writeLog('debugConsoleRooms', `POST ${url} [${response.status}]`, data);
+    } catch (error) {
+        writeLog('debugConsoleRooms', `POST ${url} [FAILED]`, error.message);
     }
 }
 
-async function deleteReservation() 
-{
-    const roomNumber = document.getElementById('delRoomNumber').value;
-    
-    const url = `${API_BASE_URL}/api/reservation-destroy`;
+async function deleteRoom() {
+    const roomNumber = document.getElementById('delRoomNumberOnly').value;
+    const url = `${API_BASE_URL}/api/room-destroy`;
 
-    if (!roomNumber) 
-    {
+    if (!roomNumber) {
         alert('Please enter a room number to delete');
         return;
     }
 
-    try 
-    {
-        const response = await fetch
-        (url, {
+    try {
+        const response = await fetch(url, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                room_number: parseInt(roomNumber, 10)
-            })
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ room_number: parseInt(roomNumber, 10) })
         });
-        
         const data = await response.json();
-        logDebug(`POST ${url} [${response.status}]`, data);
-    } 
-    catch (error) 
-    {
-        logDebug(`POST ${url} [FAILED]`, error.message);
+        writeLog('debugConsoleRooms', `POST ${url} [${response.status}]`, data);
+    } catch (error) {
+        writeLog('debugConsoleRooms', `POST ${url} [FAILED]`, error.message);
     }
 }
 
-async function fetchAllAccounts()
-{
-    const url = `${API_BASE_URL}/api/users`;
+// ---------- REZERWACJE ----------
 
-    try{
+async function fetchAllReservations() {
+    const room = document.getElementById('filterRoom').value.trim();
+    const name = document.getElementById('filterName').value.trim();
+
+    const params = new URLSearchParams();
+    if (room) params.append('room', room);
+    if (name) params.append('name', name);
+
+    const queryString = params.toString();
+    const url = `${API_BASE_URL}/api/reservations${queryString ? `?${queryString}` : ''}`;
+
+    try {
         const response = await fetch(url);
         const data = await response.json();
-        logDebugUsers(`GET ${url} [${response.status}]`,data);
-    }
-    catch (error)
-    {
-        logDebugUsers(`GET ${url} [${response.status}]`, error.message);
+        writeLog('debugConsole', `GET ${url} [${response.status}]`, data);
+    } catch (error) {
+        writeLog('debugConsole', `GET ${url} [FAILED]`, error.message);
     }
 }
 
-async function addAccount(){
+async function addReservation() {
+    const roomNumber = document.getElementById('addRoomNumber').value;
+    const guestName = document.getElementById('addGuestName').value;
+    const checkIn = document.getElementById('addCheckIn').value;
+    const checkOut = document.getElementById('addCheckOut').value;
+    const url = `${API_BASE_URL}/api/reservation-create`;
+
+    if (!roomNumber || !guestName || !checkIn || !checkOut) {
+        alert('Please provide room number, guest name, check-in, and check-out');
+        return;
+    }
+
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+                room_number: parseInt(roomNumber, 10),
+                guest_name: guestName,
+                check_in: checkIn,
+                check_out: checkOut
+            })
+        });
+        const data = await response.json();
+        writeLog('debugConsole', `POST ${url} [${response.status}]`, data);
+    } catch (error) {
+        writeLog('debugConsole', `POST ${url} [FAILED]`, error.message);
+    }
+}
+
+async function deleteReservation() {
+    const reservationId = document.getElementById('delReservationId').value;
+    const url = `${API_BASE_URL}/api/reservation-destroy`;
+
+    if (!reservationId) {
+        alert('Please enter a reservation ID to delete');
+        return;
+    }
+
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ id: parseInt(reservationId, 10) })
+        });
+        const data = await response.json();
+        writeLog('debugConsole', `POST ${url} [${response.status}]`, data);
+    } catch (error) {
+        writeLog('debugConsole', `POST ${url} [FAILED]`, error.message);
+    }
+}
+
+async function deleteReservationByRoom() {
+    const roomNumber = document.getElementById('delRoomNumber').value;
+    const url = `${API_BASE_URL}/api/reservation-destroy`;
+
+    if (!roomNumber) {
+        alert('Please enter a room number to delete');
+        return;
+    }
+
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ room_number: parseInt(roomNumber, 10) })
+        });
+        const data = await response.json();
+        writeLog('debugConsole', `POST ${url} [${response.status}]`, data);
+    } catch (error) {
+        writeLog('debugConsole', `POST ${url} [FAILED]`, error.message);
+    }
+}
+
+// ---------- KONTA I AUTORYZACJA ----------
+
+async function fetchAllAccounts() {
+    const url = `${API_BASE_URL}/api/users`;
+    try {
+        const response = await fetch(url);
+        const data = await response.json();
+        writeLog('debugConsoleUsers', `GET ${url} [${response.status}]`, data);
+    } catch (error) {
+        writeLog('debugConsoleUsers', `GET ${url} [FAILED]`, error.message);
+    }
+}
+
+async function addAccount() {
     const _id = document.getElementById('addId').value;
     const _login = document.getElementById('addLogin').value;
     const _password = document.getElementById('addPassword').value;
+    const _isAdmin = document.getElementById('addIsAdmin').checked;
+    const url = `${API_BASE_URL}/api/user-create`;
 
-    const url  = `${API_BASE_URL}/api/user-create`;
-
-    if(!_id || !_login || !_password){
+    if (!_id || !_login || !_password) {
         alert('Please provide id, login and password');
         return;
     }
 
-    try{
-        const response = await fetch(
-            url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    id: parseInt(_id,10),
-                    acc_login: _login,
-                    acc_password: _password
-                })
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+                id: parseInt(_id, 10),
+                acc_login: _login,
+                acc_password: _password,
+                is_admin: _isAdmin
+            })
         });
         const data = await response.json();
-        logDebugUsers(`POST ${url} [${response.status}]`, data);
-    }
-    catch(error){
-        logDebugUsers(`POST ${url} [FAILED]`,error.message);
+        writeLog('debugConsoleUsers', `POST ${url} [${response.status}]`, data);
+    } catch (error) {
+        writeLog('debugConsoleUsers', `POST ${url} [FAILED]`, error.message);
     }
 }
 
-async function deleteAccount(){
+async function deleteAccount() {
     const _id = document.getElementById('delId').value;
-
     const url = `${API_BASE_URL}/api/user-destroy`;
 
-    if(!_id){
+    if (!_id) {
         alert('Please provide id');
         return;
     }
 
-    try{
-        const response = await fetch(
-            url, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    id: parseInt(_id, 10)
-                })
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ id: parseInt(_id, 10) })
         });
-
         const data = await response.json();
-        logDebugUsers(`POST ${url} [${response.status}]`, data);
-    }
-    catch(error){
-        logDebugUsers(`POST ${url} [FAILED]`,error.message);
+        writeLog('debugConsoleUsers', `POST ${url} [${response.status}]`, data);
+    } catch (error) {
+        writeLog('debugConsoleUsers', `POST ${url} [FAILED]`, error.message);
     }
 }
 
-async function loginAccount(){
+async function loginAccount() {
     const _login = document.getElementById('loginName').value;
     const _password = document.getElementById('loginPassword').value;
-
     const url = `${API_BASE_URL}/api/user-login`;
 
-    if(!_login || !_password){
+    if (!_login || !_password) {
         alert('Please provide login and password');
         return;
     }
 
-    try{
-        const response = await fetch(
-            url, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    acc_login: _login,
-                    acc_password: _password
-                })
+    try {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                acc_login: _login,
+                acc_password: _password
+            })
         });
         const data = await response.json();
-        logDebugUsers(`POST ${url} [${response.status}]`, data);
+        writeLog('debugConsoleUsers', `POST ${url} [${response.status}]`, data);
 
-        if (data.status === "success") {
-            document.getElementById('currentUser').innerText = _login;
+        if (data.status === 'success' && data.data) {
+            authToken = data.data.token;
+            document.getElementById('currentUser').innerText = data.data.login;
+            document.getElementById('currentAdmin').innerText = data.data.is_admin ? 'Yes' : 'No';
+            document.getElementById('currentToken').innerText = `${authToken.slice(0, 12)}...`;
         }
-
-    }
-    catch(error){
-        logDebugUsers(`POST ${url} [FAILED]`, error.message);
+    } catch (error) {
+        writeLog('debugConsoleUsers', `POST ${url} [FAILED]`, error.message);
     }
 }
 
-async function logoutAccount(){
+async function logoutAccount() {
     const url = `${API_BASE_URL}/api/user-logout`;
 
-    try{
-        const response = await fetch(
-            url, {
+    try {
+        const response = await fetch(url, {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'}
+            headers: getAuthHeaders()
         });
         const data = await response.json();
-        logDebugUsers(`POST ${url} [${response.status}]`, data);
+        writeLog('debugConsoleUsers', `POST ${url} [${response.status}]`, data);
 
-        if (data.status === "success") {
-            document.getElementById('currentUser').innerText = "None";
-            document.getElementById('loginName').value = "";
-            document.getElementById('loginPassword').value = "";
+        if (data.status === 'success') {
+            authToken = null;
+            document.getElementById('currentUser').innerText = 'None';
+            document.getElementById('currentAdmin').innerText = 'No';
+            document.getElementById('currentToken').innerText = 'None';
+            document.getElementById('loginName').value = '';
+            document.getElementById('loginPassword').value = '';
         }
-
-    }
-    catch(error){
-        logDebugUsers(`POST ${url} [FAILED]`, error.message);
+    } catch (error) {
+        writeLog('debugConsoleUsers', `POST ${url} [FAILED]`, error.message);
     }
 }
