@@ -134,7 +134,24 @@ def delete_room_endpoint():
     except (ValueError, TypeError):
         return jsonify({"status": "failure", "message": "room_number must be an integer"}), 400
 
-    deleted = db.delete_room(room_number)
+    if db.has_reservations(room_number):
+        return jsonify(
+            {
+                "status": "failure",
+                "message": f"Cannot delete room {room_number} because it has existing reservations",
+            }
+        ), 409
+
+    try:
+        deleted = db.delete_room(room_number)
+    except sqlite3.IntegrityError:
+        return jsonify(
+            {
+                "status": "failure",
+                "message": f"Cannot delete room {room_number} because it has existing reservations",
+            }
+        ), 409
+
     if deleted:
         return jsonify({"status": "success", "message": f"Deleted room {room_number}"}), 200
     else:
@@ -160,6 +177,12 @@ def add_reservation_endpoint():
         room_number = int(data["room_number"])
     except (ValueError, TypeError):
         return jsonify({"status": "failure", "message": "room_number must be an integer"}), 400
+
+    room = db.get_room(room_number)
+    if not room:
+        return jsonify(
+            {"status": "failure", "message": f"Room {room_number} does not exist"}
+        ), 404
 
     guest_name = str(data["guest_name"]).strip()
     if not guest_name:
@@ -195,10 +218,14 @@ def add_reservation_endpoint():
             }
         ), 409
 
-    reservation = db.add_reservation(room_number, guest_name, check_in_str, check_out_str)
-    room = db.get_room(room_number)
-    if room:
-        reservation.price_per_night = room.price_per_night
+    try:
+        reservation = db.add_reservation(room_number, guest_name, check_in_str, check_out_str)
+    except sqlite3.IntegrityError:
+        return jsonify(
+            {"status": "failure", "message": f"Room {room_number} does not exist"}
+        ), 404
+
+    reservation.price_per_night = room.price_per_night
 
     return jsonify(
         {

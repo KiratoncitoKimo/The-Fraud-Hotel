@@ -75,6 +75,7 @@ class Database:
     def _get_connection(self):
         conn = sqlite3.connect(self.path)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
         return conn
 
     def _init_db(self):
@@ -91,7 +92,8 @@ class Database:
                     room_number INTEGER NOT NULL,
                     guest_name TEXT NOT NULL,
                     check_in TEXT NOT NULL,
-                    check_out TEXT NOT NULL
+                    check_out TEXT NOT NULL,
+                    FOREIGN KEY (room_number) REFERENCES rooms(room_number) ON DELETE RESTRICT
                 )""")
 
             conn.execute("""
@@ -111,7 +113,11 @@ class Database:
     def add_room(self, room_number: int, price_per_night: int) -> Room:
         with self._get_connection() as conn:
             conn.execute(
-                "INSERT OR REPLACE INTO rooms (room_number, price_per_night) VALUES (?, ?)",
+                """
+                INSERT INTO rooms (room_number, price_per_night)
+                VALUES (?, ?)
+                ON CONFLICT(room_number) DO UPDATE SET price_per_night = excluded.price_per_night
+                """,
                 (room_number, price_per_night),
             )
         return Room(room_number, price_per_night)
@@ -138,6 +144,14 @@ class Database:
                 "SELECT room_number, price_per_night FROM rooms ORDER BY room_number"
             ).fetchall()
             return [Room(r["room_number"], r["price_per_night"]) for r in rows]
+
+    def has_reservations(self, room_number: int) -> bool:
+        with self._get_connection() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM reservations WHERE room_number = ? LIMIT 1",
+                (room_number,),
+            ).fetchone()
+            return row is not None
 
     def delete_room(self, room_number: int) -> bool:
         with self._get_connection() as conn:
