@@ -145,6 +145,118 @@ class Database:
             ).fetchall()
             return [Room(r["room_number"], r["price_per_night"]) for r in rows]
 
+    def get_available_rooms(self, check_in: str, check_out: str) -> list[Room]:
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT rm.room_number, rm.price_per_night
+                FROM rooms rm
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM reservations r
+                    WHERE r.room_number = rm.room_number
+                      AND r.check_in < ?
+                      AND r.check_out > ?
+                )
+                ORDER BY rm.room_number
+                """,
+                (check_out, check_in),
+            ).fetchall()
+            return [Room(r["room_number"], r["price_per_night"]) for r in rows]
+
+    def get_room_status(self, room_number: int, now_iso: str) -> dict | None:
+        room = self.get_room(room_number)
+        if not room:
+            return None
+
+        with self._get_connection() as conn:
+            current_row = conn.execute(
+                """
+                SELECT id, room_number, guest_name, check_in, check_out
+                FROM reservations
+                WHERE room_number = ?
+                  AND check_in <= ?
+                  AND check_out > ?
+                ORDER BY check_in ASC
+                LIMIT 1
+                """,
+                (room_number, now_iso, now_iso),
+            ).fetchone()
+
+            upcoming_rows = conn.execute(
+                """
+                SELECT id, room_number, guest_name, check_in, check_out
+                FROM reservations
+                WHERE room_number = ?
+                  AND check_out > ?
+                ORDER BY check_in ASC, id ASC
+                """,
+                (room_number, now_iso),
+            ).fetchall()
+
+            next_row = conn.execute(
+                """
+                SELECT id, room_number, guest_name, check_in, check_out
+                FROM reservations
+                WHERE room_number = ?
+                  AND check_in > ?
+                ORDER BY check_in ASC, id ASC
+                LIMIT 1
+                """,
+                (room_number, now_iso),
+            ).fetchone()
+
+        current_res = (
+            RoomReservation(
+                id=current_row["id"],
+                room_number=current_row["room_number"],
+                guest_name=current_row["guest_name"],
+                check_in=current_row["check_in"],
+                check_out=current_row["check_out"],
+                price_per_night=room.price_per_night,
+            ).to_dict()
+            if current_row
+            else None
+        )
+
+        next_res = (
+            RoomReservation(
+                id=next_row["id"],
+                room_number=next_row["room_number"],
+                guest_name=next_row["guest_name"],
+                check_in=next_row["check_in"],
+                check_out=next_row["check_out"],
+                price_per_night=room.price_per_night,
+            ).to_dict()
+            if next_row
+            else None
+        )
+
+        upcoming_list = [
+            RoomReservation(
+                id=r["id"],
+                room_number=r["room_number"],
+                guest_name=r["guest_name"],
+                check_in=r["check_in"],
+                check_out=r["check_out"],
+                price_per_night=room.price_per_night,
+            ).to_dict()
+            for r in upcoming_rows
+        ]
+
+        is_occupied = current_res is not None
+
+        return {
+            "room_number": room.room_number,
+            "price_per_night": room.price_per_night / 100,
+            "is_occupied": is_occupied,
+            "status": "occupied" if is_occupied else "available",
+            "occupied_until": current_res["check_out"] if current_res else None,
+            "free_until": next_res["check_in"] if (not is_occupied and next_res) else None,
+            "current_reservation": current_res,
+            "next_reservation": next_res,
+            "upcoming_reservations": upcoming_list,
+        }
+
     def has_reservations(self, room_number: int) -> bool:
         with self._get_connection() as conn:
             row = conn.execute(

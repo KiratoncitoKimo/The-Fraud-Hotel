@@ -1,6 +1,6 @@
 import sqlite3
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -84,6 +84,70 @@ def test_endpoint():
 def list_rooms_endpoint():
     rooms = db.get_rooms()
     return jsonify({"status": "success", "data": [r.to_dict() for r in rooms]}), 200
+
+
+@app.route("/api/rooms/available", methods=["GET"])
+def available_rooms_endpoint():
+    check_in_param = request.args.get("check_in")
+    check_out_param = request.args.get("check_out")
+
+    if not check_in_param and not check_out_param:
+        now = datetime.now()
+        check_in_dt = now
+        check_out_dt = now + timedelta(hours=1)
+    elif check_in_param and check_out_param:
+        check_in_dt = parse_iso_datetime(check_in_param)
+        check_out_dt = parse_iso_datetime(check_out_param)
+        if not check_in_dt or not check_out_dt:
+            return jsonify(
+                {
+                    "status": "failure",
+                    "message": "check_in and check_out must be valid ISO datetimes (e.g. 2026-12-10T14:00)",
+                }
+            ), 400
+        if check_out_dt <= check_in_dt:
+            return jsonify(
+                {"status": "failure", "message": "check_out must be after check_in"}
+            ), 400
+    else:
+        return jsonify(
+            {
+                "status": "failure",
+                "message": "Provide both check_in and check_out, or neither to check current availability",
+            }
+        ), 400
+
+    check_in_str = check_in_dt.isoformat(timespec="seconds")
+    check_out_str = check_out_dt.isoformat(timespec="seconds")
+
+    rooms = db.get_available_rooms(check_in_str, check_out_str)
+    return jsonify(
+        {
+            "status": "success",
+            "check_in": check_in_str,
+            "check_out": check_out_str,
+            "data": [r.to_dict() for r in rooms],
+        }
+    ), 200
+
+
+@app.route("/api/rooms/<int:room_number>/status", methods=["GET"])
+def room_status_endpoint(room_number: int):
+    now_str = datetime.now().isoformat(timespec="seconds")
+    status_info = db.get_room_status(room_number, now_str)
+
+    if not status_info:
+        return jsonify(
+            {"status": "failure", "message": f"Room {room_number} does not exist"}
+        ), 404
+
+    return jsonify(
+        {
+            "status": "success",
+            "checked_at": now_str,
+            "data": status_info,
+        }
+    ), 200
 
 
 @app.route("/api/room-create", methods=["POST"])
