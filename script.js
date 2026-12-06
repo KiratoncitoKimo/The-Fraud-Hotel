@@ -40,6 +40,45 @@ async function sendRequest() {
 
 // ---------- POKOJE ----------
 
+async function fetchAvailableRooms() {
+    const checkIn = document.getElementById('availCheckIn').value;
+    const checkOut = document.getElementById('availCheckOut').value;
+
+    const params = new URLSearchParams();
+    if (checkIn) params.append('check_in', checkIn);
+    if (checkOut) params.append('check_out', checkOut);
+
+    const queryString = params.toString();
+    const url = `${API_BASE_URL}/api/rooms/available${queryString ? `?${queryString}` : ''}`;
+
+    try {
+        const response = await fetch(url);
+        const data = await response.json();
+        writeLog('debugConsoleRooms', `GET ${url} [${response.status}]`, data);
+    } catch (error) {
+        writeLog('debugConsoleRooms', `GET ${url} [FAILED]`, error.message);
+    }
+}
+
+async function fetchRoomStatus() {
+    const roomNumber = document.getElementById('statusRoomNumber').value;
+
+    if (!roomNumber) {
+        alert('Please enter a room number to check status');
+        return;
+    }
+
+    const url = `${API_BASE_URL}/api/rooms/${encodeURIComponent(roomNumber)}/status`;
+
+    try {
+        const response = await fetch(url);
+        const data = await response.json();
+        writeLog('debugConsoleRooms', `GET ${url} [${response.status}]`, data);
+    } catch (error) {
+        writeLog('debugConsoleRooms', `GET ${url} [FAILED]`, error.message);
+    }
+}
+
 async function fetchAllRooms() {
     const url = `${API_BASE_URL}/api/rooms`;
     try {

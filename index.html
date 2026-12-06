@@ -49,6 +49,20 @@
         </div>
 
         <div style="margin-bottom: 12px;">
+            <button onclick="fetchAvailableRooms()">Check Available Rooms</button>
+            <label for="availCheckIn" style="margin-left: 8px;">In:</label>
+            <input type="datetime-local" id="availCheckIn">
+            <label for="availCheckOut" style="margin-left: 8px;">Out:</label>
+            <input type="datetime-local" id="availCheckOut">
+            <label>Leave empty for current!!</label>
+        </div>
+
+        <div style="margin-bottom: 12px;">
+            <button onclick="fetchRoomStatus()">Check Room Status</button>
+            <input type="number" id="statusRoomNumber" placeholder="Room Number" style="width: 130px;">
+        </div>
+
+        <div style="margin-bottom: 12px;">
             <button onclick="addRoom()">Create / Update Price</button>
             <input type="number" id="roomNumberInput" placeholder="Room Number" style="width: 130px;">
             <input type="number" step="0.01" id="roomPriceInput" placeholder="Price/Night (PLN)" style="width: 150px;">
