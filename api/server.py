@@ -1,5 +1,6 @@
 import secrets
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -7,7 +8,7 @@ from flask import Flask, jsonify, request
 from flask_cors import CORS
 from database import Database
 
-db = Database.connect(str(Path(__file__).with_name("database.db")))
+db = Database.connect(os.environ.get("HOTEL_DATABASE_PATH", str(Path(__file__).with_name("database.db"))))
 
 app = Flask(__name__)
 CORS(app)
@@ -251,6 +252,64 @@ def list_reservations_endpoint():
     return jsonify({"status": "success", "data": [r.to_dict() for r in results]}), 200
 
 
+# ---------- PRACOWNICY (TYLKO ADMIN) ----------
+
+def validate_employee(data, current=None):
+    if not isinstance(data, dict) or not data:
+        return None, "Podaj dane pracownika."
+    allowed = {"full_name", "position", "email", "phone"}
+    if current is not None:
+        allowed.add("active")
+    if set(data) - allowed:
+        return None, "Nieznane pola pracownika."
+    values = {**(current or {}), **data}
+    for field, limit in (("full_name", 120), ("position", 100), ("email", 254), ("phone", 40)):
+        value = values.get(field, "")
+        if not isinstance(value, str) or len(value.strip()) > limit:
+            return None, "Nieprawidłowa wartość pola: " + field
+        values[field] = value.strip()
+    if len(values["full_name"]) < 2 or len(values["position"]) < 2:
+        return None, "Podaj imię i nazwisko oraz stanowisko (co najmniej 2 znaki)."
+    if values["email"] and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", values["email"]):
+        return None, "Podaj poprawny adres e-mail."
+    if values["phone"] and not re.fullmatch(r"[+()0-9 .-]{3,40}", values["phone"]):
+        return None, "Podaj poprawny numer telefonu."
+    if "active" in values and not isinstance(values["active"], bool):
+        return None, "Status active musi być wartością logiczną."
+    return values, None
+
+
+@app.route("/api/employees", methods=["GET", "POST"])
+def employees_endpoint():
+    _, auth_error = require_admin()
+    if auth_error:
+        return auth_error
+    if request.method == "GET":
+        include_inactive = request.args.get("include_inactive", "false").lower() == "true"
+        return jsonify({"status": "success", "data": db.get_employees(include_inactive)}), 200
+    values, error = validate_employee(request.get_json(silent=True))
+    if error:
+        return jsonify({"status": "failure", "message": error}), 400
+    employee = db.add_employee(values["full_name"], values["position"], values["email"], values["phone"])
+    return jsonify({"status": "success", "data": employee}), 201
+
+
+@app.route("/api/employees/<int:employee_id>", methods=["PATCH"])
+def update_employee_endpoint(employee_id):
+    _, auth_error = require_admin()
+    if auth_error:
+        return auth_error
+    current = db.get_employee(employee_id)
+    if current is None:
+        return jsonify({"status": "failure", "message": "Nie znaleziono pracownika."}), 404
+    values, error = validate_employee(request.get_json(silent=True), current)
+    if error:
+        return jsonify({"status": "failure", "message": error}), 400
+    employee = db.update_employee(employee_id, values["full_name"], values["position"],
+                                  values["email"], values["phone"], values["active"])
+    return jsonify({"status": "success", "data": employee}), 200
+
+
 # ---------- KONTA I AUTORYZACJA ----------
 
 @app.route("/api/user-create", methods=["POST"])
@@ -275,7 +334,14 @@ def add_account_endpoint():
 
     is_admin = parse_bool(data.get("is_admin", False))
 
-    db.add_account(id, acc_login, acc_password, is_admin=is_admin)
+    if is_admin:
+        _, auth_error = require_admin()
+        if auth_error:
+            return auth_error
+    try:
+        db.add_account(id, acc_login, acc_password, is_admin=is_admin)
+    except ValueError:
+        return jsonify({"status": "failure", "message": "Account id or login already exists"}), 409
     return jsonify(
         {
             "status": "success",
