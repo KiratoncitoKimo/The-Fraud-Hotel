@@ -1,15 +1,13 @@
-import sqlite3
 import secrets
+import os
 from datetime import datetime
+from pathlib import Path
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from database import Database
 
-try:
-    db = Database.connect("api/database.db")
-except sqlite3.OperationalError:
-    db = Database.connect("database.db")
+db = Database.connect(str(Path(__file__).with_name("database.db")))
 
 app = Flask(__name__)
 CORS(app)
@@ -349,4 +347,4 @@ def logout_endpoint():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "5001")), debug=True)
