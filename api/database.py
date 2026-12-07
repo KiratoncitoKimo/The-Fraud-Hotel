@@ -132,11 +132,24 @@ class Database:
             ).fetchone()
             return Room(row["room_number"], row["price_per_night"]) if row else None
 
-    def get_rooms(self) -> list[Room]:
+    def get_rooms(self, price_min=None, price_max=None, check_in=None, check_out=None) -> list[Room]:
+        query = "SELECT room_number, price_per_night FROM rooms WHERE 1=1"
+        params = []
+        if price_min is not None:
+            query += " AND price_per_night >= ?"
+            params.append(price_min)
+        if price_max is not None:
+            query += " AND price_per_night <= ?"
+            params.append(price_max)
+        if check_in is not None and check_out is not None:
+            query += """ AND NOT EXISTS (
+                SELECT 1 FROM reservations r WHERE r.room_number = rooms.room_number
+                AND r.check_in < ? AND r.check_out > ?
+            )"""
+            params.extend((check_out, check_in))
+        query += " ORDER BY room_number"
         with self._get_connection() as conn:
-            rows = conn.execute(
-                "SELECT room_number, price_per_night FROM rooms ORDER BY room_number"
-            ).fetchall()
+            rows = conn.execute(query, params).fetchall()
             return [Room(r["room_number"], r["price_per_night"]) for r in rows]
 
     def delete_room(self, room_number: int) -> bool:
