@@ -1,3 +1,5 @@
 .idea/
 __pycache__/
 frontend/node_modules/
+.venv/
+api/*.before-update.db

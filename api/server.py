@@ -1,15 +1,13 @@
-import sqlite3
 import secrets
+import os
 from datetime import datetime
+from pathlib import Path
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from database import Database
 
-try:
-    db = Database.connect("api/database.db")
-except sqlite3.OperationalError:
-    db = Database.connect("database.db")
+db = Database.connect(str(Path(__file__).with_name("database.db")))
 
 app = Flask(__name__)
 CORS(app)
@@ -187,6 +185,9 @@ def add_reservation_endpoint():
     check_in_str = check_in_dt.isoformat(timespec="seconds")
     check_out_str = check_out_dt.isoformat(timespec="seconds")
 
+    if not db.get_room(room_number):
+        return jsonify({"status": "failure", "message": "Room not found"}), 404
+
     if not db.is_room_available(room_number, check_in_str, check_out_str):
         return jsonify(
             {
@@ -348,5 +349,15 @@ def logout_endpoint():
     return jsonify({"status": "success", "message": "User logged out"}), 200
 
 
+@app.route("/api/session", methods=["GET"])
+def session_endpoint():
+    session = get_session_from_request()
+    if not session:
+        return jsonify({"status": "failure", "message": "Missing or invalid token"}), 401
+    return jsonify({"status": "success", "data": {
+        "id": session["user_id"], "login": session["login"], "is_admin": session["is_admin"]
+    }}), 200
+
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "5001")), debug=True)
