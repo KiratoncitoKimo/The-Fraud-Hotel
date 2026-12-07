@@ -20,7 +20,10 @@ function Navbar() {
       <div className="nav-links">
         <NavLink to="/" end>Strona główna</NavLink>
         <NavLink to="/user">Panel użytkownika</NavLink>
-        {!checking && user?.is_admin && <NavLink to="/admin">Panel administratora</NavLink>}
+        {!checking && user?.is_admin && <>
+          <NavLink to="/admin" end>Rezerwacje</NavLink>
+          <NavLink to="/admin/employees">Pracownicy</NavLink>
+        </>}
         {!checking && (user
           ? <button className="nav-logout" onClick={signOut} disabled={pending}>{pending ? 'Wylogowywanie…' : 'Wyloguj (' + user.login + ')'}</button>
           : <NavLink to="/login">Zaloguj się</NavLink>)}
