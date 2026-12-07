@@ -172,3 +172,16 @@ npm run lint --prefix frontend
 ```
 
 Testy używają tymczasowej bazy i nie zmieniają danych hotelu.
+
+### Filtrowanie pokoi (PROJECT-26)
+
+Panel gościa pozwala filtrować cenę za noc (zakres w PLN, granice włącznie)
+i dostępność przez cały wybrany pobyt. Przyjazd jest liczony od 14:00,
+a wyjazd do 11:00. Daty przechodzą do formularza rezerwacji; po zapisie
+lista dostępnych pokoi odświeża się. Dostępne są sortowanie po numerze
+lub cenie oraz przycisk czyszczenia filtrów.
+
+`GET /api/rooms` obsługuje opcjonalne `price_min`, `price_max` oraz parę
+`check_in`, `check_out` w formacie ISO. Błędne zakresy zwracają HTTP 400.
+Bez parametrów endpoint nadal zwraca wszystkie pokoje. Nakładające się
+rezerwacje wykluczają pokój; przylegające terminy są dozwolone.

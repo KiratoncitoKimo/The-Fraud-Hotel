@@ -25,6 +25,16 @@
 }
 .rooms-header p, .admin-header p { color: #b8b0a4; max-width: 550px; line-height: 1.8; }
 .rooms-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+.room-filters { padding: 24px; margin-bottom: 32px; border: 1px solid #353027; background: #181715; }
+.room-filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 20px; }
+.room-filters label { display: grid; gap: 10px; min-width: 0; color: #b8b0a4; font-size: 13px; }
+.room-filters input, .room-filters select { box-sizing: border-box; width: 100%; padding: 13px; border: 1px solid #68563b; background: #211d18; color: #eee5d7; color-scheme: dark; font: inherit; }
+.room-filters input:focus-visible, .room-filters select:focus-visible { outline: 2px solid #c8aa76; outline-offset: 3px; }
+.room-filter-note { margin: 20px 0; color: #b8b0a4; font-size: 13px; line-height: 1.7; }
+.room-filter-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; }
+.room-filter-actions .room-button { width: auto; margin: 0; padding: 16px 20px; flex: 1 1 150px; }
+.room-filter-actions label { flex: 1 1 200px; }
+.room-filters [role=alert] { color: #ffc1af; line-height: 1.6; }
 .room-card { min-width: 0; background: #181715; border: 1px solid #353027; }
 .room-card img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; filter: brightness(.8) saturate(.75); }
 .room-details { padding: 28px; }
