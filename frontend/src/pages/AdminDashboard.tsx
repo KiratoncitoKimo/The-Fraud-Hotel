@@ -162,7 +162,7 @@ function AdminDashboard() {
     }
   }
 
-  const totalRoomsCount = rooms.length > 0 ? rooms.length : 10
+  const totalRoomsCount = rooms.length
   const now = new Date()
 
   const currentlyOccupiedRooms = new Set(

@@ -185,6 +185,9 @@ def add_reservation_endpoint():
     check_in_str = check_in_dt.isoformat(timespec="seconds")
     check_out_str = check_out_dt.isoformat(timespec="seconds")
 
+    if not db.get_room(room_number):
+        return jsonify({"status": "failure", "message": "Room not found"}), 404
+
     if not db.is_room_available(room_number, check_in_str, check_out_str):
         return jsonify(
             {

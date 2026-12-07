@@ -25,7 +25,19 @@
 .room-info span { color: #b8b0a4; font-size: 12px; }
 .room-info strong { color: #dfc394; font-size: 17px; font-weight: 400; }
 .room-button { width: 100%; margin-top: 26px; padding: 16px 12px; font: inherit; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; border: 1px solid #68563b; background: transparent; color: #bfa77e; }
-.room-button:disabled { cursor: not-allowed; }
+.room-button:disabled { cursor: not-allowed; opacity: .6; }
+.room-button:not(:disabled) { cursor: pointer; }
+.room-button:not(:disabled):hover { background: #30291f; }
+.room-button:focus-visible { outline: 2px solid #dfc394; outline-offset: 4px; }
+.booking-dialog { box-sizing: border-box; width: min(520px, calc(100% - 32px)); max-height: 90vh; overflow-y: auto; padding: 32px; border: 1px solid #68563b; background: #171512; color: #eee5d7; }
+.booking-dialog::backdrop { background: rgb(0 0 0 / 75%); }
+.booking-dialog h2 { font-size: 30px; font-weight: 400; }
+.booking-dialog p { line-height: 1.7; }
+.booking-dialog fieldset { display: grid; gap: 18px; border: 0; padding: 0; margin-top: 24px; min-width: 0; }
+.booking-dialog label { display: grid; gap: 8px; }
+.booking-dialog input { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid #68563b; background: #211d18; color: #eee5d7; font: inherit; color-scheme: dark; }
+.booking-dialog [role=alert] { color: #ffc1af; }
+.booking-success { padding: 20px; border: 1px solid #887449; color: #dfc394; }
 .admin-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-bottom: 40px; }
 .stat-card { display: flex; flex-direction: column; gap: 24px; padding: 30px; background: #181715; border: 1px solid #353027; }
 .stat-card span { color: #b8b0a4; font-size: 13px; }
