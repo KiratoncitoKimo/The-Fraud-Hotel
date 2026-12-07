@@ -1,6 +1,15 @@
 .app-layout { min-height: 100vh; display: flex; flex-direction: column; }
 .navbar { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
-.nav-links { display: flex; }
+.nav-links { display: flex; align-items: center; }
+.nav-logout { padding: 8px 0; border: 0; border-bottom: 1px solid transparent; background: transparent; color: #bdb7ad; font: inherit; cursor: pointer; }
+.nav-logout:focus-visible { outline: 2px solid #c8aa76; outline-offset: 4px; }
+.nav-logout:disabled { opacity: .6; cursor: wait; }
+.nav-error { margin: 0; padding: 12px 8%; color: #ffc1af; background: #211d18; }
+.login-page { max-width: 520px; margin: 0 auto; }
+.login-form { padding: 28px; border: 1px solid #353027; background: #181715; }
+.login-form fieldset { display: grid; gap: 12px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.login-form input { box-sizing: border-box; width: 100%; padding: 14px; margin-bottom: 12px; border: 1px solid #68563b; background: #211d18; color: #eee5d7; font: inherit; }
+.login-form [role=alert] { color: #ffc1af; line-height: 1.6; }
 .main-content { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 72px 8% 96px; }
 .footer { text-align: center; }
 

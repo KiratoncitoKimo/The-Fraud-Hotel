@@ -349,5 +349,15 @@ def logout_endpoint():
     return jsonify({"status": "success", "message": "User logged out"}), 200
 
 
+@app.route("/api/session", methods=["GET"])
+def session_endpoint():
+    session = get_session_from_request()
+    if not session:
+        return jsonify({"status": "failure", "message": "Missing or invalid token"}), 401
+    return jsonify({"status": "success", "data": {
+        "id": session["user_id"], "login": session["login"], "is_admin": session["is_admin"]
+    }}), 200
+
+
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "5001")), debug=True)

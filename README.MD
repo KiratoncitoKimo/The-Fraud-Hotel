@@ -72,7 +72,7 @@ python api/server.py
 API będzie domyślnie dostępne pod adresem:
 
 ```text
-http://localhost:5000
+http://localhost:5001
 ```
 
 ### 2. Frontend
@@ -91,7 +91,7 @@ Aplikacja frontendu będzie zwykle dostępna pod adresem:
 http://localhost:5173
 ```
 
-Na potrzeby szybkiego testu można także otworzyć plik `index.html` w przeglądarce, a API uruchomić na porcie `5000`.
+Na potrzeby szybkiego testu można także otworzyć plik `index.html` w przeglądarce, a API uruchomić na porcie `5001`.
 
 ## Główne endpointy API
 
@@ -139,3 +139,36 @@ npm run preview  # podgląd zbudowanej aplikacji
 ## Status projektu
 
 Projekt jest w trakcie tworzenia. Frontend i backend są rozwijane równolegle, a część widoków nadal korzysta z tymczasowej strony testowej lub zostanie rozbudowana o pełną integrację z API.
+
+### Uruchomienie lokalne na macOS
+
+Z katalogu głównego uruchom `sh start-backend.sh`. Skrypt tworzy środowisko
+`.venv`, instaluje Flask i Flask-CORS oraz uruchamia API na `127.0.0.1:5001`.
+Można ustawić inny port zmienną `PORT`. W osobnym terminalu uruchom
+`cd frontend && npm install && npm run dev`.
+Frontend korzysta domyślnie z `http://localhost:5001`; inny adres można ustawić
+przez `VITE_API_BASE_URL` (przykład w `frontend/.env.example`).
+
+### Panel gościa i logowanie
+
+Panel gościa pobiera numery pokoi i ceny z API. Po wybraniu pokoju można
+podać imię i nazwisko oraz daty pobytu. Serwer odrzuca rezerwacje nachodzące
+na istniejący pobyt i rezerwacje nieistniejącego pokoju. Zdjęcie pokoju jest
+poglądowe; typ i pojemność pokoju nie są jeszcze częścią modelu danych.
+
+Strona `/login` korzysta z istniejących kont w bazie. Po zalogowaniu
+administrator przechodzi do `/admin`, a użytkownik do `/user`.
+Token jest przechowywany w sessionStorage i sprawdzany przez
+`GET /api/session` po odświeżeniu strony. Wylogowanie unieważnia token.
+Nie ma jeszcze formularza rejestracji w React. Rezerwacje w istniejącym API
+pozostają dostępne również bez logowania.
+
+### Sprawdzenie zmian
+
+```bash
+npm run build --prefix frontend
+npm run lint --prefix frontend
+.venv/bin/python -m unittest discover -s api -p 'test_*.py' -v
+```
+
+Testy używają tymczasowej bazy i nie zmieniają danych hotelu.
