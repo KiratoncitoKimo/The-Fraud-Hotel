@@ -7,4 +7,4 @@ if [ ! -x .venv/bin/python ]; then "$PYTHON" -m venv .venv; fi
 if ! .venv/bin/python -c 'import flask, flask_cors' 2>/dev/null; then
   .venv/bin/python -m pip install -r api/requirements.txt
 fi
-exec .venv/bin/python api/server.py
+exec .venv/bin/python -m api.main

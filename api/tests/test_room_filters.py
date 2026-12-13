@@ -1,19 +1,20 @@
 import tempfile
 import unittest
 
-import server
-from database import Database
+from api.app import create_app
+from api.database import Database
 
 
 class RoomFilterTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
-        server.db = Database(self.directory.name + "/hotel.db")
+        self.db = Database(self.directory.name + "/hotel.db")
+        self.app = create_app(self.db)
         for number, price in ((100, 4050), (101, 10000), (102, 0), (103, 4051)):
-            server.db.add_room(number, price)
-        server.db.add_reservation(100, "Test Guest", "2026-12-20T14:00:00", "2026-12-22T11:00:00")
-        self.client = server.app.test_client()
+            self.db.add_room(number, price)
+        self.db.add_reservation(100, "Test Guest", "2026-12-20T14:00:00", "2026-12-22T11:00:00")
+        self.client = self.app.test_client()
 
     def numbers(self, **query):
         response = self.client.get("/api/rooms", query_string=query)
