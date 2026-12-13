@@ -1,12 +1,9 @@
 import os
 import re
-import sqlite3
-
 import secrets
-
-from pathlib import Path
-
+import sqlite3
 from datetime import datetime, timedelta
+from pathlib import Path
 from decimal import Decimal, InvalidOperation
 
 from flask import Flask, jsonify, request
@@ -78,6 +75,31 @@ def parse_iso_datetime(value) -> datetime | None:
         return None
 
 
+def parse_price_grosze(value, max_grosze: int | None = None) -> int | None:
+    try:
+        price = Decimal(str(value))
+        if not price.is_finite() or price < 0:
+            return None
+
+        price_grosze = price * 100
+        if price_grosze != price_grosze.to_integral_value():
+            return None
+
+        result = int(price_grosze)
+        if max_grosze is not None and result > max_grosze:
+            return None
+        return result
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+
+
+def parse_integer(value) -> int | None:
+    try:
+        return int(value)
+    except (ValueError, TypeError):
+        return None
+
+
 @app.route("/api/test", methods=["GET"])
 def test_endpoint():
     name = request.args.get("name")
@@ -98,16 +120,10 @@ def list_rooms_endpoint():
         if raw is None or raw == "":
             prices[field] = None
             continue
-        try:
-            price = Decimal(raw)
-            if not price.is_finite() or price < 0 or price > Decimal("92233720368547758.07"):
-                raise ValueError()
-            grosze = price * 100
-            if grosze != grosze.to_integral_value():
-                raise ValueError()
-            prices[field] = int(grosze)
-        except (InvalidOperation, ValueError):
+        price_grosze = parse_price_grosze(raw, max_grosze=9223372036854775807)
+        if price_grosze is None:
             return jsonify({"status": "failure", "message": "Podaj poprawną cenę z maksymalnie 2 miejscami po przecinku."}), 400
+        prices[field] = price_grosze
     if prices["price_min"] is not None and prices["price_max"] is not None and prices["price_min"] > prices["price_max"]:
         return jsonify({"status": "failure", "message": "Cena minimalna nie może być wyższa od maksymalnej."}), 400
     start = request.args.get("check_in")
@@ -197,16 +213,9 @@ def add_room_endpoint():
             {"status": "failure", "message": "Missing room_number or price_per_night"}
         ), 400
 
-    try:
-        room_number = int(data["room_number"])
-        price = Decimal(str(data["price_per_night"]))
-        if not price.is_finite() or price < 0:
-            raise InvalidOperation
-        price_grosze_decimal = price * 100
-        if price_grosze_decimal != price_grosze_decimal.to_integral_value():
-            raise InvalidOperation
-        price_grosze = int(price_grosze_decimal)
-    except (InvalidOperation, ValueError, TypeError):
+    room_number = parse_integer(data["room_number"])
+    price_grosze = parse_price_grosze(data["price_per_night"], max_grosze=9223372036854775807)
+    if room_number is None or price_grosze is None:
         return jsonify(
             {"status": "failure", "message": "room_number must be int and price_per_night must be a number with at most 2 decimal places"}
         ), 400
@@ -502,14 +511,18 @@ def delete_account_endpoint():
 
     deleted = db.delete_account(id)
 
-    if deleted:
-        tokens_to_revoke = [t for t, s in active_tokens.items() if s.get("user_id") == id]
-        for t in tokens_to_revoke:
-            active_tokens.pop(t, None)
-
-        return jsonify({"status": "success", "message": f"Account with id {id} has been deleted"}), 200
-    else:
+    if not deleted:
         return jsonify({"status": "failure", "message": f"Account with id {id} cannot be found"}), 404
+
+    tokens_to_revoke = [
+        token
+        for token, session in active_tokens.items()
+        if session.get("user_id") == id
+    ]
+    for token in tokens_to_revoke:
+        active_tokens.pop(token, None)
+
+    return jsonify({"status": "success", "message": f"Account with id {id} has been deleted"}), 200
 
 
 @app.route("/api/users", methods=["GET"])
@@ -534,16 +547,20 @@ def authentification_endpoint():
 
     user = db.authentification(acc_login, acc_password)
 
-    if user:
-        token = secrets.token_hex(32)
-        active_tokens[token] = {"user_id": user.id, "login": user.login, "is_admin": user.is_admin}
-        payload = user.to_dict()
-        payload["token"] = token
-        return jsonify(
-            {"status": "success", "message": f"User: {user.login} logged in", "data": payload}
-        ), 200
-    else:
+    if not user:
         return jsonify({"status": "failure", "message": "Invalid login or password"}), 401
+
+    token = secrets.token_hex(32)
+    active_tokens[token] = {
+        "user_id": user.id,
+        "login": user.login,
+        "is_admin": user.is_admin,
+    }
+    payload = user.to_dict()
+    payload["token"] = token
+    return jsonify(
+        {"status": "success", "message": f"User: {user.login} logged in", "data": payload}
+    ), 200
 
 
 @app.route("/api/user-logout", methods=["POST"])

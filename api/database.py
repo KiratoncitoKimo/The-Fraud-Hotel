@@ -131,6 +131,19 @@ class Database:
         employee["active"] = bool(employee["active"])
         return employee
 
+    @staticmethod
+    def _reservation_dict(row, price_per_night: int | None) -> dict | None:
+        if row is None:
+            return None
+        return RoomReservation(
+            id=row["id"],
+            room_number=row["room_number"],
+            guest_name=row["guest_name"],
+            check_in=row["check_in"],
+            check_out=row["check_out"],
+            price_per_night=price_per_night,
+        ).to_dict()
+
     def get_employees(self, include_inactive=False):
         query = "SELECT * FROM employees"
         if not include_inactive:
@@ -267,42 +280,11 @@ class Database:
                 (room_number, now_iso),
             ).fetchone()
 
-        current_res = (
-            RoomReservation(
-                id=current_row["id"],
-                room_number=current_row["room_number"],
-                guest_name=current_row["guest_name"],
-                check_in=current_row["check_in"],
-                check_out=current_row["check_out"],
-                price_per_night=room.price_per_night,
-            ).to_dict()
-            if current_row
-            else None
-        )
-
-        next_res = (
-            RoomReservation(
-                id=next_row["id"],
-                room_number=next_row["room_number"],
-                guest_name=next_row["guest_name"],
-                check_in=next_row["check_in"],
-                check_out=next_row["check_out"],
-                price_per_night=room.price_per_night,
-            ).to_dict()
-            if next_row
-            else None
-        )
-
+        current_res = self._reservation_dict(current_row, room.price_per_night)
+        next_res = self._reservation_dict(next_row, room.price_per_night)
         upcoming_list = [
-            RoomReservation(
-                id=r["id"],
-                room_number=r["room_number"],
-                guest_name=r["guest_name"],
-                check_in=r["check_in"],
-                check_out=r["check_out"],
-                price_per_night=room.price_per_night,
-            ).to_dict()
-            for r in upcoming_rows
+            self._reservation_dict(row, room.price_per_night)
+            for row in upcoming_rows
         ]
 
         is_occupied = current_res is not None
