@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://localhost:5000';
+const API_BASE_URL = 'http://127.0.0.1:5001';
 let authToken = null;
 
 function writeLog(elementId, title, data) {
@@ -152,7 +152,7 @@ async function fetchAllReservations() {
     const url = `${API_BASE_URL}/api/reservations${queryString ? `?${queryString}` : ''}`;
 
     try {
-        const response = await fetch(url);
+        const response = await fetch(url, { headers: getAuthHeaders() });
         const data = await response.json();
         writeLog('debugConsole', `GET ${url} [${response.status}]`, data);
     } catch (error) {
@@ -239,7 +239,7 @@ async function deleteReservationByRoom() {
 async function fetchAllAccounts() {
     const url = `${API_BASE_URL}/api/users`;
     try {
-        const response = await fetch(url);
+        const response = await fetch(url, { headers: getAuthHeaders() });
         const data = await response.json();
         writeLog('debugConsoleUsers', `GET ${url} [${response.status}]`, data);
     } catch (error) {
