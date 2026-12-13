@@ -172,3 +172,28 @@ npm run lint --prefix frontend
 ```
 
 Testy używają tymczasowej bazy i nie zmieniają danych hotelu.
+
+### Rejestr pracowników (PROJECT-23)
+
+Administrator ma dostęp do strony `/admin/employees`: lista pracowników,
+wyszukiwanie po nazwisku, stanowisku i kontakcie, dodawanie, edycja,
+archiwizacja oraz przywracanie. Dane pracownika obejmują imię i nazwisko,
+stanowisko i opcjonalnie e-mail oraz telefon. Archiwizacja zachowuje rekord.
+Rejestr personelu jest niezależny od kont użytkowników i uprawnień logowania.
+
+Endpointy wymagają tokenu administratora:
+
+| Metoda | Endpoint | Działanie |
+| --- | --- | --- |
+| GET | /api/employees | Aktywni pracownicy; `?include_inactive=true` obejmuje archiwum |
+| POST | /api/employees | Dodanie pracownika |
+| PATCH | /api/employees/:id | Edycja danych; `active: false/true` archiwizuje lub przywraca |
+
+Tabela `employees` powstaje automatycznie przy uruchomieniu backendu.
+Nie zmienia istniejących pokoi, rezerwacji ani kont.
+Ścieżkę bazy można ustawić zmienną `HOTEL_DATABASE_PATH`, np. do osobnej
+bazy testowej. Testy API obejmują uprawnienia, walidację, edycję, archiwum
+i zachowanie danych po ponownym otwarciu bazy.
+
+Tworzenie konta z rolą administratora wymaga istniejącej sesji administratora.
+Ponowne użycie istniejącego ID lub loginu zwraca 409 zamiast nadpisania konta.
