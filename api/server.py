@@ -2,6 +2,7 @@ import secrets
 import os
 import re
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from flask import Flask, jsonify, request
@@ -81,7 +82,32 @@ def test_endpoint():
 
 @app.route("/api/rooms", methods=["GET"])
 def list_rooms_endpoint():
-    rooms = db.get_rooms()
+    prices = {}
+    for field in ("price_min", "price_max"):
+        raw = request.args.get(field)
+        if raw is None or raw == "":
+            prices[field] = None
+            continue
+        try:
+            price = Decimal(raw)
+            if not price.is_finite() or price < 0 or price > Decimal("92233720368547758.07"):
+                raise ValueError()
+            grosze = price * 100
+            if grosze != grosze.to_integral_value():
+                raise ValueError()
+            prices[field] = int(grosze)
+        except (InvalidOperation, ValueError):
+            return jsonify({"status": "failure", "message": "Podaj poprawną cenę z maksymalnie 2 miejscami po przecinku."}), 400
+    if prices["price_min"] is not None and prices["price_max"] is not None and prices["price_min"] > prices["price_max"]:
+        return jsonify({"status": "failure", "message": "Cena minimalna nie może być wyższa od maksymalnej."}), 400
+    start = request.args.get("check_in")
+    end = request.args.get("check_out")
+    if start is not None or end is not None:
+        start_dt, end_dt = parse_iso_datetime(start), parse_iso_datetime(end)
+        if not start_dt or not end_dt or end_dt <= start_dt:
+            return jsonify({"status": "failure", "message": "Podaj obie daty; wymeldowanie musi być późniejsze od zameldowania."}), 400
+        start, end = start_dt.isoformat(timespec="seconds"), end_dt.isoformat(timespec="seconds")
+    rooms = db.get_rooms(**prices, check_in=start, check_out=end)
     return jsonify({"status": "success", "data": [r.to_dict() for r in rooms]}), 200
 
 
