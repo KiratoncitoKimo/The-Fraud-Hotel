@@ -1,5 +1,6 @@
 import sqlite3
 import hashlib
+from contextlib import closing
 
 
 class Room:
@@ -104,9 +105,59 @@ class Database:
                     is_admin INTEGER NOT NULL DEFAULT 0
                 )""")
 
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS employees (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    full_name TEXT NOT NULL,
+                    position TEXT NOT NULL,
+                    email TEXT NOT NULL DEFAULT '',
+                    phone TEXT NOT NULL DEFAULT '',
+                    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
+                )""")
+
     @classmethod
     def connect(cls, path: str = "database.db"):
         return cls(path)
+
+    # ---------- PRACOWNICY ----------
+
+    @staticmethod
+    def _employee_dict(row):
+        if row is None:
+            return None
+        employee = dict(row)
+        employee["active"] = bool(employee["active"])
+        return employee
+
+    def get_employees(self, include_inactive=False):
+        query = "SELECT * FROM employees"
+        if not include_inactive:
+            query += " WHERE active = 1"
+        query += " ORDER BY full_name COLLATE NOCASE, id"
+        with closing(self._get_connection()) as conn:
+            return [self._employee_dict(row) for row in conn.execute(query)]
+
+    def get_employee(self, employee_id):
+        with closing(self._get_connection()) as conn:
+            row = conn.execute("SELECT * FROM employees WHERE id = ?", (employee_id,)).fetchone()
+            return self._employee_dict(row)
+
+    def add_employee(self, full_name, position, email="", phone=""):
+        with closing(self._get_connection()) as conn, conn:
+            cursor = conn.execute(
+                "INSERT INTO employees (full_name, position, email, phone) VALUES (?, ?, ?, ?)",
+                (full_name, position, email, phone),
+            )
+            employee_id = cursor.lastrowid
+        return self.get_employee(employee_id)
+
+    def update_employee(self, employee_id, full_name, position, email, phone, active):
+        with closing(self._get_connection()) as conn, conn:
+            conn.execute(
+                "UPDATE employees SET full_name = ?, position = ?, email = ?, phone = ?, active = ? WHERE id = ?",
+                (full_name, position, email, phone, int(active), employee_id),
+            )
+        return self.get_employee(employee_id)
 
     # ---------- POKOJE ----------
 
@@ -138,11 +189,24 @@ class Database:
             ).fetchone()
             return Room(row["room_number"], row["price_per_night"]) if row else None
 
-    def get_rooms(self) -> list[Room]:
+    def get_rooms(self, price_min=None, price_max=None, check_in=None, check_out=None) -> list[Room]:
+        query = "SELECT room_number, price_per_night FROM rooms WHERE 1=1"
+        params = []
+        if price_min is not None:
+            query += " AND price_per_night >= ?"
+            params.append(price_min)
+        if price_max is not None:
+            query += " AND price_per_night <= ?"
+            params.append(price_max)
+        if check_in is not None and check_out is not None:
+            query += """ AND NOT EXISTS (
+                SELECT 1 FROM reservations r WHERE r.room_number = rooms.room_number
+                AND r.check_in < ? AND r.check_out > ?
+            )"""
+            params.extend((check_out, check_in))
+        query += " ORDER BY room_number"
         with self._get_connection() as conn:
-            rows = conn.execute(
-                "SELECT room_number, price_per_night FROM rooms ORDER BY room_number"
-            ).fetchall()
+            rows = conn.execute(query, params).fetchall()
             return [Room(r["room_number"], r["price_per_night"]) for r in rows]
 
     def get_available_rooms(self, check_in: str, check_out: str) -> list[Room]:
@@ -366,10 +430,13 @@ class Database:
 
     def add_account(self, id: int, acc_login: str, acc_password: str, is_admin: bool = False):
         with self._get_connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if conn.execute("SELECT 1 FROM users WHERE id = ? OR login = ?", (id, acc_login)).fetchone():
+                raise ValueError("Account id or login already exists")
             password_hash = hashlib.md5(acc_password.encode()).hexdigest()
             admin_flag = 1 if is_admin else 0
             conn.execute(
-                "INSERT OR REPLACE INTO users (id, login, password, is_admin) VALUES (?, ?, ?, ?)",
+                "INSERT INTO users (id, login, password, is_admin) VALUES (?, ?, ?, ?)",
                 (id, acc_login, password_hash, admin_flag),
             )
             return Account(id, acc_login, acc_password, is_admin=bool(is_admin))

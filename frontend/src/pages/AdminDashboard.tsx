@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
-const API_BASE_URL = 'http://localhost:5000'
+import { API_BASE_URL } from '../api'
+import { useAuth } from '../auth-context'
 
 interface ApiReservation {
   id: number
@@ -82,6 +83,7 @@ function formatPriceInfo(
 }
 
 function AdminDashboard() {
+  const { user } = useAuth()
   const [reservations, setReservations] = useState<DashboardReservation[]>([])
   const [rooms, setRooms] = useState<ApiRoom[]>([])
   const [loading, setLoading] = useState<boolean>(true)
@@ -92,8 +94,8 @@ function AdminDashboard() {
     const fetchDashboardData = async () => {
       try {
         const [resResponse, roomsResponse] = await Promise.all([
-          fetch(`${API_BASE_URL}/api/reservations`),
-          fetch(`${API_BASE_URL}/api/rooms`),
+          fetch(`${API_BASE_URL}/api/reservations`, { headers: { Authorization: 'Bearer ' + user?.token } }),
+          fetch(`${API_BASE_URL}/api/rooms`, { headers: { Authorization: 'Bearer ' + user?.token } }),
         ])
 
         if (!resResponse.ok) {
@@ -130,7 +132,7 @@ function AdminDashboard() {
         } else {
           setError(resResult.message || 'Nie udało się pobrać rezerwacji.')
         }
-      } catch (err) {
+      } catch {
         setError('Brak połączenia z serwerem API.')
       } finally {
         setLoading(false)
@@ -138,14 +140,14 @@ function AdminDashboard() {
     }
 
     fetchDashboardData()
-  }, [])
+  }, [user?.token])
 
   const handleDeleteReservation = async (reservationId: number) => {
     setDeletingId(reservationId)
     try {
       const response = await fetch(`${API_BASE_URL}/api/reservation-destroy`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + user?.token },
         body: JSON.stringify({ id: reservationId }),
       })
 
@@ -162,7 +164,7 @@ function AdminDashboard() {
     }
   }
 
-  const totalRoomsCount = rooms.length > 0 ? rooms.length : 10
+  const totalRoomsCount = rooms.length
   const now = new Date()
 
   const currentlyOccupiedRooms = new Set(

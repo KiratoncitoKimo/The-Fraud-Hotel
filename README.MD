@@ -72,7 +72,7 @@ python api/server.py
 API będzie domyślnie dostępne pod adresem:
 
 ```text
-http://localhost:5000
+http://localhost:5001
 ```
 
 ### 2. Frontend
@@ -91,7 +91,7 @@ Aplikacja frontendu będzie zwykle dostępna pod adresem:
 http://localhost:5173
 ```
 
-Na potrzeby szybkiego testu można także otworzyć plik `index.html` w przeglądarce, a API uruchomić na porcie `5000`.
+Na potrzeby szybkiego testu można także otworzyć plik `index.html` w przeglądarce, a API uruchomić na porcie `5001`.
 
 ## Główne endpointy API
 
@@ -139,3 +139,73 @@ npm run preview  # podgląd zbudowanej aplikacji
 ## Status projektu
 
 Projekt jest w trakcie tworzenia. Frontend i backend są rozwijane równolegle, a część widoków nadal korzysta z tymczasowej strony testowej lub zostanie rozbudowana o pełną integrację z API.
+
+### Uruchomienie lokalne na macOS
+
+Z katalogu głównego uruchom `sh start-backend.sh`. Skrypt tworzy środowisko
+`.venv`, instaluje Flask i Flask-CORS oraz uruchamia API na `127.0.0.1:5001`.
+Można ustawić inny port zmienną `PORT`. W osobnym terminalu uruchom
+`cd frontend && npm install && npm run dev`.
+Frontend korzysta domyślnie z `http://localhost:5001`; inny adres można ustawić
+przez `VITE_API_BASE_URL` (przykład w `frontend/.env.example`).
+
+### Panel gościa i logowanie
+
+Panel gościa pobiera numery pokoi i ceny z API. Po wybraniu pokoju można
+podać imię i nazwisko oraz daty pobytu. Serwer odrzuca rezerwacje nachodzące
+na istniejący pobyt i rezerwacje nieistniejącego pokoju. Zdjęcie pokoju jest
+poglądowe; typ i pojemność pokoju nie są jeszcze częścią modelu danych.
+
+Strona `/login` korzysta z istniejących kont w bazie. Po zalogowaniu
+administrator przechodzi do `/admin`, a użytkownik do `/user`.
+Token jest przechowywany w sessionStorage i sprawdzany przez
+`GET /api/session` po odświeżeniu strony. Wylogowanie unieważnia token.
+Nie ma jeszcze formularza rejestracji w React. Rezerwacje w istniejącym API
+pozostają dostępne również bez logowania.
+
+### Sprawdzenie zmian
+
+```bash
+npm run build --prefix frontend
+npm run lint --prefix frontend
+.venv/bin/python -m unittest discover -s api -p 'test_*.py' -v
+```
+
+Testy używają tymczasowej bazy i nie zmieniają danych hotelu.
+
+### Filtrowanie pokoi (PROJECT-26)
+
+Panel gościa pozwala filtrować cenę za noc (zakres w PLN, granice włącznie)
+i dostępność przez cały wybrany pobyt. Przyjazd jest liczony od 14:00,
+a wyjazd do 11:00. Daty przechodzą do formularza rezerwacji; po zapisie
+lista dostępnych pokoi odświeża się. Dostępne są sortowanie po numerze
+lub cenie oraz przycisk czyszczenia filtrów.
+
+`GET /api/rooms` obsługuje opcjonalne `price_min`, `price_max` oraz parę
+`check_in`, `check_out` w formacie ISO. Błędne zakresy zwracają HTTP 400.
+Bez parametrów endpoint nadal zwraca wszystkie pokoje. Nakładające się
+rezerwacje wykluczają pokój; przylegające terminy są dozwolone.
+### Rejestr pracowników (PROJECT-23)
+
+Administrator ma dostęp do strony `/admin/employees`: lista pracowników,
+wyszukiwanie po nazwisku, stanowisku i kontakcie, dodawanie, edycja,
+archiwizacja oraz przywracanie. Dane pracownika obejmują imię i nazwisko,
+stanowisko i opcjonalnie e-mail oraz telefon. Archiwizacja zachowuje rekord.
+Rejestr personelu jest niezależny od kont użytkowników i uprawnień logowania.
+
+Endpointy wymagają tokenu administratora:
+
+| Metoda | Endpoint | Działanie |
+| --- | --- | --- |
+| GET | /api/employees | Aktywni pracownicy; `?include_inactive=true` obejmuje archiwum |
+| POST | /api/employees | Dodanie pracownika |
+| PATCH | /api/employees/:id | Edycja danych; `active: false/true` archiwizuje lub przywraca |
+
+Tabela `employees` powstaje automatycznie przy uruchomieniu backendu.
+Nie zmienia istniejących pokoi, rezerwacji ani kont.
+Ścieżkę bazy można ustawić zmienną `HOTEL_DATABASE_PATH`, np. do osobnej
+bazy testowej. Testy API obejmują uprawnienia, walidację, edycję, archiwum
+i zachowanie danych po ponownym otwarciu bazy.
+
+Tworzenie konta z rolą administratora wymaga istniejącej sesji administratora.
+Ponowne użycie istniejącego ID lub loginu zwraca 409 zamiast nadpisania konta.
