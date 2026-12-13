@@ -1,6 +1,12 @@
 const API_BASE_URL = 'http://127.0.0.1:5001';
 let authToken = null;
 
+const MIN_LOGIN_LENGTH = 5;
+const MAX_LOGIN_LENGTH = 20;
+const MIN_PASSWORD_LENGTH = 7;
+const MAX_PASSWORD_LENGTH = 16;
+const SPECIAL_CHARACTERS_REGEX = /[!@#$%^&*(),.?":{}|<>]/;
+
 function writeLog(elementId, title, data) {
     const consoleBox = document.getElementById(elementId);
     const timestamp = new Date().toLocaleTimeString();
@@ -236,6 +242,30 @@ async function deleteReservationByRoom() {
 
 // ---------- KONTA I AUTORYZACJA ----------
 
+function validateLoginPassword(login, password) {
+    if(login.length < MIN_LOGIN_LENGTH || login.length > MAX_LOGIN_LENGTH) {
+        return `Login must be between ${MIN_LOGIN_LENGTH} and ${MAX_LOGIN_LENGTH} in length`;
+    }
+    if(SPECIAL_CHARACTERS_REGEX.test(login)) {
+        return `Login must not contain special characters`;
+    }
+    if(password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
+        return `Password must be between ${MIN_PASSWORD_LENGTH} and ${MAX_PASSWORD_LENGTH} in length`;
+    }
+    const digits = password.match(/\d/g) || [];
+    if(digits.length < 2) {
+        return `Password must contain at least 2 digits`;
+    }
+    if(!/[A-Z]/.test(password)) {
+        return `Password must contain at least 1 uppercase letter`;
+    }
+    if(!SPECIAL_CHARACTERS_REGEX.test(password)) {
+        return `Password must contain at least 1 special character`;
+    }
+    return null;
+
+}
+
 async function fetchAllAccounts() {
     const url = `${API_BASE_URL}/api/users`;
     try {
@@ -256,6 +286,12 @@ async function addAccount() {
 
     if (!_id || !_login || !_password) {
         alert('Please provide id, login and password');
+        return;
+    }
+
+    const validationError = validateLoginPassword(_login, _password);
+    if (validationError) {
+        alert(validationError);
         return;
     }
 

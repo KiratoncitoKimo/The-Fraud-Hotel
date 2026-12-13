@@ -1,4 +1,5 @@
 import secrets
+import re
 
 from flask import Blueprint, current_app, jsonify, request
 
@@ -7,6 +8,28 @@ from api.validation import parse_bool, parse_integer
 
 accounts = Blueprint("accounts", __name__)
 
+MAX_LOGIN_LENGTH = 20
+MIN_LOGIN_LENGTH = 5
+MAX_PASSWORD_LENGTH = 16
+MIN_PASSWORD_LENGTH = 7
+SPECIAL_CHAR_PATTERN = re.compile(r"[!@#$%^&*(),.?\":{}|<>]")
+
+def validate_login_password(login, password):
+	if(len(login) < MIN_LOGIN_LENGTH or len(login) > MAX_LOGIN_LENGTH):
+		return f"Login must be between {MIN_LOGIN_LENGTH} and {MAX_LOGIN_LENGTH} in length"
+	if(len(password) < MIN_PASSWORD_LENGTH or len(password) > MAX_PASSWORD_LENGTH):
+		return f"Password must be between {MIN_PASSWORD_LENGTH} and {MAX_PASSWORD_LENGTH} in length"
+	if (SPECIAL_CHAR_PATTERN.search(login)):
+		return "Login cannot contain special characters"
+	digits = sum(ch.isdigit() for ch in password)
+	if(digits < 2):
+		return "Password must contain at least 2 digits"
+	if(not any(ch.isupper() for ch in password)):
+		return "Password must contain at least one uppercase letter"
+	if (not SPECIAL_CHAR_PATTERN.search(password)):
+		return "Password must contain at least one special character"
+	return None
+	
 
 @accounts.post("/api/user-create")
 def add_account_endpoint():
@@ -25,6 +48,10 @@ def add_account_endpoint():
 	password = str(data["acc_password"]).strip()
 	if not password:
 		return jsonify({"status": "failure", "message": "password cannot be empty"}), 400
+
+	validation_error = validate_login_password(login, password)
+	if validation_error:
+		return jsonify({"status": "failure", "message": validation_error}), 400
 
 	if "is_admin" in data:
 		is_admin = parse_bool(data["is_admin"])
