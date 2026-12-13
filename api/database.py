@@ -65,7 +65,7 @@ class Account:
         return {"id": self.id, "login": self.login, "is_admin": self.is_admin}
 
     def __repr__(self):
-        return f"Account(id={self.id}, login='{self.login}', password='{self.password}', is_admin={self.is_admin})"
+        return f"Account(id={self.id}, login='{self.login}', is_admin={self.is_admin})"
 
 
 class Database:
@@ -80,7 +80,7 @@ class Database:
         return conn
 
     def _init_db(self):
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn, conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS rooms (
                     room_number INTEGER PRIMARY KEY,
@@ -100,10 +100,12 @@ class Database:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS users (
                     id INTEGER PRIMARY KEY,
-                    login TEXT NOT NULL,
+                    login TEXT NOT NULL UNIQUE,
                     password TEXT NOT NULL,
                     is_admin INTEGER NOT NULL DEFAULT 0
                 )""")
+
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_login_unique ON users(login)")
 
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS employees (
@@ -162,19 +164,15 @@ class Database:
     # ---------- POKOJE ----------
 
     def add_room(self, room_number: int, price_per_night: int) -> Room:
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn, conn:
             conn.execute(
-                """
-                INSERT INTO rooms (room_number, price_per_night)
-                VALUES (?, ?)
-                ON CONFLICT(room_number) DO UPDATE SET price_per_night = excluded.price_per_night
-                """,
+                "INSERT INTO rooms (room_number, price_per_night) VALUES (?, ?)",
                 (room_number, price_per_night),
             )
         return Room(room_number, price_per_night)
 
     def set_room_price(self, room_number: int, price_per_night: int) -> bool:
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn, conn:
             cursor = conn.execute(
                 "UPDATE rooms SET price_per_night = ? WHERE room_number = ?",
                 (price_per_night, room_number),
@@ -182,7 +180,7 @@ class Database:
             return cursor.rowcount > 0
 
     def get_room(self, room_number: int) -> Room | None:
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn:
             row = conn.execute(
                 "SELECT room_number, price_per_night FROM rooms WHERE room_number = ?",
                 (room_number,),
@@ -205,12 +203,12 @@ class Database:
             )"""
             params.extend((check_out, check_in))
         query += " ORDER BY room_number"
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn:
             rows = conn.execute(query, params).fetchall()
             return [Room(r["room_number"], r["price_per_night"]) for r in rows]
 
     def get_available_rooms(self, check_in: str, check_out: str) -> list[Room]:
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn:
             rows = conn.execute(
                 """
                 SELECT rm.room_number, rm.price_per_night
@@ -232,7 +230,7 @@ class Database:
         if not room:
             return None
 
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn:
             current_row = conn.execute(
                 """
                 SELECT id, room_number, guest_name, check_in, check_out
@@ -322,7 +320,7 @@ class Database:
         }
 
     def has_reservations(self, room_number: int) -> bool:
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn:
             row = conn.execute(
                 "SELECT 1 FROM reservations WHERE room_number = ? LIMIT 1",
                 (room_number,),
@@ -330,7 +328,7 @@ class Database:
             return row is not None
 
     def delete_room(self, room_number: int) -> bool:
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn, conn:
             cursor = conn.execute(
                 "DELETE FROM rooms WHERE room_number = ?",
                 (room_number,),
@@ -340,7 +338,7 @@ class Database:
     # ---------- REZERWACJE ----------
 
     def is_room_available(self, room_number: int, check_in: str, check_out: str) -> bool:
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn:
             cursor = conn.execute(
                 """
                 SELECT 1 FROM reservations
@@ -356,7 +354,7 @@ class Database:
     def add_reservation(
         self, room_number: int, guest_name: str, check_in: str, check_out: str
     ) -> RoomReservation:
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn, conn:
             cursor = conn.execute(
                 """
                 INSERT INTO reservations (room_number, guest_name, check_in, check_out)
@@ -375,7 +373,7 @@ class Database:
     def delete_reservation(
         self, reservation_id: int | None = None, room_number: int | None = None
     ) -> bool:
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn, conn:
             if reservation_id is not None:
                 cursor = conn.execute(
                     "DELETE FROM reservations WHERE id = ?",
@@ -411,7 +409,7 @@ class Database:
 
         query += " ORDER BY r.check_in ASC, r.id ASC"
 
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn:
             cursor = conn.execute(query, params)
             rows = cursor.fetchall()
             return [
@@ -429,7 +427,7 @@ class Database:
     # ---------- KONTA ----------
 
     def add_account(self, id: int, acc_login: str, acc_password: str, is_admin: bool = False):
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             if conn.execute("SELECT 1 FROM users WHERE id = ? OR login = ?", (id, acc_login)).fetchone():
                 raise ValueError("Account id or login already exists")
@@ -442,12 +440,12 @@ class Database:
             return Account(id, acc_login, acc_password, is_admin=bool(is_admin))
 
     def delete_account(self, id: int) -> bool:
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn, conn:
             cursor = conn.execute("DELETE FROM users WHERE id = ?", (id,))
             return cursor.rowcount > 0
 
     def get_accounts(self) -> list[Account]:
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn:
             cursor = conn.execute("SELECT id, login, is_admin FROM users")
             rows = cursor.fetchall()
             return [
@@ -461,7 +459,7 @@ class Database:
             ]
 
     def authentification(self, acc_login: str, acc_password: str) -> Account | None:
-        with self._get_connection() as conn:
+        with closing(self._get_connection()) as conn:
             hashed_password = hashlib.md5(acc_password.encode()).hexdigest()
             cursor = conn.execute(
                 "SELECT id, login, password, is_admin FROM users WHERE login = ? AND password = ?",

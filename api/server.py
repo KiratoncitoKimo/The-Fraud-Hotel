@@ -1,5 +1,6 @@
 import os
 import re
+import sqlite3
 
 import secrets
 
@@ -49,10 +50,14 @@ def require_admin() -> tuple[dict | None, tuple | None]:
 def parse_bool(value, default: bool = False) -> bool:
     if isinstance(value, bool):
         return value
-    if isinstance(value, int):
-        return value != 0
+    if isinstance(value, int) and value in (0, 1):
+        return value == 1
     if isinstance(value, str):
-        return value.strip().lower() in ("true", "1", "yes", "on")
+        normalized = value.strip().lower()
+        if normalized in ("true", "1", "yes", "on"):
+            return True
+        if normalized in ("false", "0", "no", "off"):
+            return False
     return default
 
 
@@ -194,14 +199,20 @@ def add_room_endpoint():
 
     try:
         room_number = int(data["room_number"])
-        price_grosze = round(float(data["price_per_night"]) * 100)
-    except (ValueError, TypeError):
+        price = Decimal(str(data["price_per_night"]))
+        if not price.is_finite() or price < 0:
+            raise InvalidOperation
+        price_grosze_decimal = price * 100
+        if price_grosze_decimal != price_grosze_decimal.to_integral_value():
+            raise InvalidOperation
+        price_grosze = int(price_grosze_decimal)
+    except (InvalidOperation, ValueError, TypeError):
         return jsonify(
-            {"status": "failure", "message": "room_number must be int and price_per_night must be a number"}
+            {"status": "failure", "message": "room_number must be int and price_per_night must be a number with at most 2 decimal places"}
         ), 400
 
-    if price_grosze < 0:
-        return jsonify({"status": "failure", "message": "price_per_night cannot be negative"}), 400
+    if db.get_room(room_number):
+        return jsonify({"status": "failure", "message": f"Room {room_number} already exists"}), 409
 
     room = db.add_room(room_number, price_grosze)
     return jsonify(
@@ -304,9 +315,6 @@ def add_reservation_endpoint():
     check_in_str = check_in_dt.isoformat(timespec="seconds")
     check_out_str = check_out_dt.isoformat(timespec="seconds")
 
-    if not db.get_room(room_number):
-        return jsonify({"status": "failure", "message": "Room not found"}), 404
-
     if not db.is_room_available(room_number, check_in_str, check_out_str):
         return jsonify(
             {
@@ -368,7 +376,12 @@ def list_reservations_endpoint():
     room_param = request.args.get("room")
     name_param = request.args.get("name", "")
 
-    room_number = int(room_param) if room_param and room_param.isdigit() else None
+    room_number = None
+    if room_param:
+        try:
+            room_number = int(room_param)
+        except (ValueError, TypeError):
+            return jsonify({"status": "failure", "message": "room must be an integer"}), 400
 
     results = db.find_reservation(room_number=room_number, guest_name=name_param)
     return jsonify({"status": "success", "data": [r.to_dict() for r in results]}), 200
@@ -501,6 +514,10 @@ def delete_account_endpoint():
 
 @app.route("/api/users", methods=["GET"])
 def list_accounts_endpoint():
+    _, auth_error = require_admin()
+    if auth_error:
+        return auth_error
+
     accounts = db.get_accounts()
     return jsonify({"status": "success", "data": [a.to_dict() for a in accounts]}), 200
 
